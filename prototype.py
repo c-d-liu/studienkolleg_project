@@ -6,7 +6,6 @@ import time
 
 class CHAR:
     def __init__(self, name:str, instr1:str, instr2:str, p:float):
-        # init the character with name, two instruments and a probability of playing the first instrument
         self.name = name
         self.instr1 = instr1
         self.instr2 = instr2
@@ -16,113 +15,221 @@ class CHAR:
         return f"{self.name} (Plays: {self.instr1} or {self.instr2} | Prob of {self.instr1}: {self.p:.2f})"
     
     def play_instrument(self):
-        # randomly choose which instrument to play based on the probability p
+        # We now return the result of play() so the stage knows whether to keep looping
         if random.random() < self.p:
             return play(self.instr1)
         else:
             return play(self.instr2)
+    
+    def demo(self):
+        keep_playing = True
+        while keep_playing:
+            keep_playing = self.play_instrument()
         
 def play(instrument:str):
-    # simulate playing the instrument
     print(f"🎵 Playing {instrument}...")
-    
-    # Try to actually play the audio via pygame
     try:
         filenames = os.listdir('samples')
         matching_file = next((f for f in filenames if f.startswith(instrument) and f.endswith('.wav')), None)
         
         if matching_file:
             sound = pygame.mixer.Sound(f"samples/{matching_file}")
-            sound.play()
+            # .play() automatically finds a free audio channel so sounds can overlap
+            sound.play() 
             
-            # --- THE FIX ---
-            # Wait here in a tiny loop as long as the mixer is actively playing a sound
-            while pygame.mixer.get_busy():
-                time.sleep(0.01) # Check again every 0.01 seconds
+            # --- THE NEW TIMING LOGIC ---
+            # Wait exactly 500ms (0.5 seconds), while still listening for the Spacebar
+            start_time = time.time()
+            
+            while time.time() - start_time < 0.5:
+                # Check all inputs registered by the game window
+                for event in pygame.event.get():
+                    if event.type == pygame.KEYDOWN:
+                        if event.key == pygame.K_SPACE:
+                            pygame.mixer.stop() # Cuts off ALL overlapping sounds
+                            return False # Signal to stop the loop
+                    elif event.type == pygame.QUIT:
+                        pygame.mixer.stop()
+                        return False
+                        
+                # Sleep a tiny amount so the while loop doesn't hog your CPU
+                time.sleep(0.01) 
                 
     except FileNotFoundError:
-        pass # If the folder or file doesn't exist, just fail gracefully and keep printing
+        pass
+        
+    return True # 500ms have passed! Keep looping!
 
 def load_instruments_from_folder(folder:str):
-    # load instruments from a given folder
     filenames = os.listdir(folder)
     instruments = [f.split('_')[0] for f in filenames if f.endswith('.wav')]
-    # return a unique list so we don't get duplicates if there are multiple variations
     return list(set(instruments))
+
+def load_names(filepath:str):
+    names = []
+    with open(filepath, 'r') as f:
+        for line in f:
+            name = line.strip()
+            if name:
+                names.append(name)
+    return names
+
+def generate_random_name(names:list):
+    n1 = random.choice(names)
+    n2 = random.choice(names)
+    n2 = n2.capitalize()  # Capitalize the second name
+    return f"{n1+n2}"
 
 class STAGE:
     def __init__(self, characters:list):
         self.characters = characters
+        self.ready = False # The new READY flag
+    
+    def __str__(self):
+        if not self.characters:
+            return "The stage is empty."
+        
+        # Format the stage string so players know which number to remove
+        lines = ["Currently on Stage:"]
+        for i, char in enumerate(self.characters):
+            lines.append(f"  [S{i+1}] {char.name}")
+        return "\n".join(lines)
     
     def start(self):
-        # start the stage and have each character play their instrument
-        for char in self.characters:
-            char.play_instrument()
+        # Different messaging depending on the READY state
+        if not self.ready:
+            print("\n=== REHEARSAL ===")
+            print(">>> CLICK THE POP-UP WINDOW AND PRESS 'SPACEBAR' TO STOP THE REHEARSAL <<<")
+        else:
+            print("\n=== THE FINAL SHOW ===")
+            print(">>> CLICK THE POP-UP WINDOW AND PRESS 'SPACEBAR' TO END THE SHOW <<<")
+        
+        # Clear out any old key presses before starting, so it doesn't instantly skip
+        pygame.event.clear() 
+        
+        keep_playing = True
+        # The infinite loop
+        while keep_playing:
+            for char in self.characters:
+                # char.play_instrument() passes up the True/False from play()
+                keep_playing = char.play_instrument() 
+                
+                # If Spacebar was pressed, break out of the character loop
+                if not keep_playing:
+                    break
     
     def add_character(self, char:CHAR):
         self.characters.append(char)
-        
+    
+    def remove_character(self, index:int):
+        if 0 <= index < len(self.characters):
+            removed = self.characters.pop(index)
+            print(f" -> {removed.name} has left the stage.")
+        else:
+            print("Invalid stage index.")
+
 def start_game():
-    # load instruments from the samples folder
     instruments = load_instruments_from_folder('samples')
     
-    # create characters with random instruments and probabilities
     characters = []
     for i in range(5):
         instr1 = random.choice(instruments)
         instr2 = random.choice(instruments)
-        p = random.uniform(0.1, 0.9) # Tweaked slightly so they rarely have a 100% chance or 0% chance
-        char = CHAR(f"Character_{i+1}", instr1, instr2, p)
+        p = random.uniform(0.1, 0.9)
+        words = load_names('words.txt')
+        name = generate_random_name(words)
+        char = CHAR(name, instr1, instr2, p)
         characters.append(char)
     
-    # create an empty stage
     stage = STAGE([])
 
-    # --- THE NEW INTERACTIVE LOOP ---
-    print("\n=== JAM SESSION: AUDITIONS ===")
-    for i, char in enumerate(characters):
-        print(f"[{i}] {char}")
-
-    print("\nWho should perform? Enter the character number to add them to the stage.")
-    print("Type 'start' when your band is ready!")
-
-    while True:
-        choice = input("\nAdd character (or 'start'): ").strip().lower()
-        if choice == 'start':
-            break
+    # --- THE NEW BACKSTAGE MANAGER LOOP ---
+    while not stage.ready:
+        print("\n" + "="*40)
+        print("         JAM SESSION: BACKSTAGE")
+        print("="*40)
         
-        try:
-            index = int(choice)
-            if 0 <= index < len(characters):
-                selected_char = characters[index]
-                if selected_char not in stage.characters:
-                    stage.add_character(selected_char)
-                    print(f" -> {selected_char.name} hops on the stage!")
+        print("Available Roster:")
+        for i, char in enumerate(characters):
+            print(f"  [A{i+1}] {char}")
+
+        print("-" * 40)
+        print(stage)
+        print("-" * 40)
+        
+        print("Commands:")
+        print("  add <num>    : Add character A1-A5 to stage (e.g. 'add 2')")
+        print("  remove <num> : Remove character S1-Sn from stage (e.g. 'remove 1')")
+        print("  demo <num>   : Play a demo of character A1-A5 (e.g. 'demo 3')")
+        print("  play         : Rehearse the current band")
+        print("  ready        : Lock in the band and play the final show!")
+
+        choice = input("\nAction: ").strip().lower()
+        parts = choice.split()
+        if not parts:
+            continue
+            
+        cmd = parts[0]
+
+        if cmd == 'add' and len(parts) > 1:
+            try:
+                # User inputs 1-5, but arrays are 0-4
+                idx = int(parts[1]) - 1 
+                if 0 <= idx < len(characters):
+                    # We no longer check if they are already on stage, allowing duplicates!
+                    stage.add_character(characters[idx])
+                    print(f" -> {characters[idx].name} hops on the stage!")
                 else:
-                    print(" -> That character is already on the stage.")
+                    print("Invalid character number.")
+            except ValueError:
+                print("Usage: add <number>")
+
+        elif cmd == 'remove' and len(parts) > 1:
+            try:
+                idx = int(parts[1]) - 1
+                stage.remove_character(idx)
+            except ValueError:
+                print("Usage: remove <number>")
+
+        elif cmd == 'demo' and len(parts) > 1:
+            try:
+                idx = int(parts[1]) - 1
+                if 0 <= idx < len(characters):
+                    print(f"🎵 Demo of {characters[idx].name}:")
+                    characters[idx].demo()
+                else:
+                    print("Invalid character number.")
+            except ValueError:
+                print("Usage: demo <number>")
+
+        elif cmd == 'play':
+            if not stage.characters:
+                print("The stage is empty! Add someone first.")
             else:
-                print("Invalid character number.")
-        except ValueError:
-            print("Please enter a valid number or 'start'.")
+                stage.start() # Will play until spacebar is pressed, then loop back here
 
-    # Start the show
-    print("\n=== THE STAGE IS SET! ===")
-    if not stage.characters:
-        print("The stage is empty. Crickets chirp...")
-        return
+        elif cmd == 'ready':
+            if not stage.characters:
+                print("You can't perform with an empty stage!")
+            else:
+                stage.ready = True # Flip the flag!
+                stage.start() # Plays the final show
 
-    print("The band starts playing...\n")
-    stage.start()
+        else:
+            print("Unknown command. Try 'add 1', 'remove 1', 'play', or 'ready'.")
 
-    # Keep the program running for a few seconds so the pygame sounds have time to finish playing
-    time.sleep(3)
+    # This only runs once the user types 'ready' and presses spacebar during the final show
     print("\nShow's over! The crowd goes wild!")
+    pygame.quit() 
 
 if __name__ == "__main__":
-    # Initialize the pygame audio engine
-    pygame.mixer.init()
+    # Initialize FULL Pygame (needed for the window and keyboard events)
+    pygame.init()
+    
+    # Create a tiny hidden window to capture keyboard input
+    screen = pygame.display.set_mode((400, 100))
+    pygame.display.set_caption("Jam Session")
 
-    # Check if the folder exists and has files before trying to run the game
     if not os.path.exists('samples'):
         print("Creating 'samples' folder...")
         os.makedirs('samples')
