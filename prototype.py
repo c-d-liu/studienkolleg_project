@@ -31,21 +31,21 @@ def get_font(size):
             _FONT_CACHE[size] = pygame.font.Font(None, size)
     return _FONT_CACHE[size]
 
-def pixel_text(surface, text, x, y, color=WHITE, size=9, scale=2, shadow_color=None):
-    # AA is off on purpose: low-res glyphs scaled with nearest-neighbour give the chunky pixel look
+def pixel_text(surface, text, x, y, color=WHITE, size=11, scale=2, shadow_color=None):
+    # AA stays on so letterforms stay legible; the nearest-neighbour scale still gives a chunky retro edge
     font = get_font(size)
-    surf = font.render(text, False, color)
+    surf = font.render(text, True, color)
     if scale != 1:
         surf = pygame.transform.scale(surf, (surf.get_width() * scale, surf.get_height() * scale))
     if shadow_color:
-        shadow = font.render(text, False, shadow_color)
+        shadow = font.render(text, True, shadow_color)
         if scale != 1:
             shadow = pygame.transform.scale(shadow, (shadow.get_width() * scale, shadow.get_height() * scale))
         surface.blit(shadow, (x + scale, y + scale))
     surface.blit(surf, (x, y))
     return surf.get_rect(topleft=(x, y))
 
-def text_size(text, size=9, scale=2):
+def text_size(text, size=11, scale=2):
     w, h = get_font(size).size(text)
     return w * scale, h * scale
 
@@ -53,7 +53,7 @@ def draw_panel(surface, rect, bg=PANEL_BG, border=LIGHT_GREY, border_w=3):
     pygame.draw.rect(surface, bg, rect)
     pygame.draw.rect(surface, border, rect, border_w)
 
-def draw_button(surface, rect, label, base_color, mouse_pos, size=8, scale=2, enabled=True):
+def draw_button(surface, rect, label, base_color, mouse_pos, size=10, scale=2, enabled=True):
     hovered = enabled and rect.collidepoint(mouse_pos)
     if not enabled:
         bg = GREY
@@ -242,28 +242,28 @@ class Game:
 
             self.screen.fill(BG)
             pixel_text(self.screen, "JAM SESSION", 30, 15, TEXT, size=16, scale=3, shadow_color=BLACK)
-            pixel_text(self.screen, "BACKSTAGE", 30, 65, TEXT_DIM, size=9, scale=2)
+            pixel_text(self.screen, "BACKSTAGE", 30, 65, TEXT_DIM, size=10, scale=2)
 
             draw_panel(self.screen, roster_rect)
             draw_panel(self.screen, stage_rect)
-            pixel_text(self.screen, "ROSTER", roster_rect.x + 8, roster_rect.y + 6, TEXT, size=9, scale=2)
-            pixel_text(self.screen, "ON STAGE", stage_rect.x + 8, stage_rect.y + 6, TEXT, size=9, scale=2)
+            pixel_text(self.screen, "ROSTER", roster_rect.x + 8, roster_rect.y + 6, TEXT, size=10, scale=2)
+            pixel_text(self.screen, "ON STAGE", stage_rect.x + 8, stage_rect.y + 6, TEXT, size=10, scale=2)
 
             # roster cards
             rects, _ = layout_cards(roster_rect, len(self.characters))
             for i, (char, card) in enumerate(zip(self.characters, rects)):
                 pygame.draw.rect(self.screen, BLACK, card)
                 pygame.draw.rect(self.screen, LIGHT_GREY, card, 2)
-                pixel_text(self.screen, f"A{i+1} {char.name}"[:26], card.x + 8, card.y + 6, TEXT, size=8, scale=2)
-                pixel_text(self.screen, f"{char.instr1[:11]}/{char.instr2[:11]}", card.x + 8, card.y + 28, TEXT_DIM, size=7, scale=2)
+                pixel_text(self.screen, f"A{i+1} {char.name}"[:26], card.x + 8, card.y + 6, TEXT, size=10, scale=2)
+                pixel_text(self.screen, f"{char.instr1[:11]}/{char.instr2[:11]}", card.x + 8, card.y + 30, TEXT_DIM, size=9, scale=2)
                 bar_y = min(card.y + card.h - 20, card.bottom - 20)
                 draw_prob_bar(self.screen, card.x + 8, bar_y, 150, 12, char.p)
-                pixel_text(self.screen, f"{int(char.p*100)}%", card.x + 166, bar_y - 3, TEXT_DIM, size=7, scale=2)
+                pixel_text(self.screen, f"{int(char.p*100)}%", card.x + 166, bar_y - 4, TEXT_DIM, size=9, scale=2)
 
                 add_btn = pygame.Rect(card.right - 158, card.y + 8, 72, 26)
                 prev_btn = pygame.Rect(card.right - 80, card.y + 8, 72, 26)
-                draw_button(self.screen, add_btn, "ADD", CYAN, mouse_pos, size=7, scale=2)
-                draw_button(self.screen, prev_btn, "PLAY", ORANGE, mouse_pos, size=7, scale=2)
+                draw_button(self.screen, add_btn, "ADD", CYAN, mouse_pos, size=9, scale=2)
+                draw_button(self.screen, prev_btn, "PLAY", ORANGE, mouse_pos, size=9, scale=2)
 
                 if clicked and add_btn.collidepoint(mouse_pos):
                     self.stage.add_character(char)
@@ -275,29 +275,29 @@ class Game:
 
             # stage cards
             if not self.stage.characters:
-                pixel_text(self.screen, "EMPTY - ADD SOMEONE!", stage_rect.x + 10, stage_rect.y + 40, TEXT_DIM, size=8, scale=2)
+                pixel_text(self.screen, "EMPTY - ADD SOMEONE!", stage_rect.x + 10, stage_rect.y + 40, TEXT_DIM, size=9, scale=2)
             else:
                 rects, overflow = layout_cards(stage_rect, len(self.stage.characters), min_h=30)
                 for i, card in enumerate(rects):
                     char = self.stage.characters[i]
                     pygame.draw.rect(self.screen, BLACK, card)
                     pygame.draw.rect(self.screen, LIGHT_GREY, card, 2)
-                    fsize = 8 if card.h >= 45 else 7
+                    fsize = 10 if card.h >= 45 else 9
                     pixel_text(self.screen, f"S{i+1} {char.name}"[:22], card.x + 8, card.y + card.h // 2 - 8, TEXT, size=fsize, scale=2)
                     rm_btn = pygame.Rect(card.right - 66, card.y + max(2, (card.h - 24) // 2), 58, min(24, card.h - 4))
-                    draw_button(self.screen, rm_btn, "X", RED, mouse_pos, size=8, scale=2)
+                    draw_button(self.screen, rm_btn, "X", RED, mouse_pos, size=9, scale=2)
                     if clicked and rm_btn.collidepoint(mouse_pos):
                         self.stage.remove_character(i)
                 if overflow:
-                    pixel_text(self.screen, f"+{overflow} more...", stage_rect.x + 10, stage_rect.bottom - 22, TEXT_DIM, size=7, scale=2)
+                    pixel_text(self.screen, f"+{overflow} more...", stage_rect.x + 10, stage_rect.bottom - 22, TEXT_DIM, size=9, scale=2)
 
             # bottom action bar
             has_stage = bool(self.stage.characters)
             rehearse_btn = pygame.Rect(30, 585, 220, 45)
             ready_btn = pygame.Rect(270, 585, 320, 45)
-            draw_button(self.screen, rehearse_btn, "REHEARSE", BLUE, mouse_pos, size=9, scale=2, enabled=has_stage)
-            draw_button(self.screen, ready_btn, "READY - FINAL SHOW", GREEN, mouse_pos, size=9, scale=2, enabled=has_stage)
-            pixel_text(self.screen, "ESC: QUIT", 830, 598, TEXT_DIM, size=8, scale=2)
+            draw_button(self.screen, rehearse_btn, "REHEARSE", BLUE, mouse_pos, size=10, scale=2, enabled=has_stage)
+            draw_button(self.screen, ready_btn, "READY - FINAL SHOW", GREEN, mouse_pos, size=10, scale=2, enabled=has_stage)
+            pixel_text(self.screen, "ESC: QUIT", 830, 598, TEXT_DIM, size=9, scale=2)
 
             if clicked and has_stage:
                 if rehearse_btn.collidepoint(mouse_pos):
@@ -315,7 +315,7 @@ class Game:
         color = GREEN if self.stage.ready else BLUE
         pixel_text(self.screen, mode, 30, 20, color, size=16, scale=3, shadow_color=BLACK)
         hint = "SPACE: END SHOW" if self.stage.ready else "SPACE: STOP"
-        pixel_text(self.screen, hint, 30, 62, TEXT_DIM, size=8, scale=2)
+        pixel_text(self.screen, hint, 30, 62, TEXT_DIM, size=9, scale=2)
 
         n = len(self.stage.characters)
         if n == 0:
@@ -339,13 +339,13 @@ class Game:
             pixel_text(self.screen, initial, cx - iw // 2, base_y - ih // 2, BLACK, size=14, scale=3)
 
             label = char.name[:9]
-            lw, _ = text_size(label, 7, 2)
-            pixel_text(self.screen, label, cx - lw // 2, base_y + box // 2 + 10, TEXT, size=7, scale=2)
+            lw, _ = text_size(label, 9, 2)
+            pixel_text(self.screen, label, cx - lw // 2, base_y + box // 2 + 10, TEXT, size=9, scale=2)
 
             if playing and now_playing is not None:
                 instr_label = f"> {now_playing[2]}"
-                tw, _ = text_size(instr_label, 8, 2)
-                pixel_text(self.screen, instr_label, cx - tw // 2, base_y - box // 2 - 26, ORANGE, size=8, scale=2)
+                tw, _ = text_size(instr_label, 9, 2)
+                pixel_text(self.screen, instr_label, cx - tw // 2, base_y - box // 2 - 26, ORANGE, size=9, scale=2)
 
     def run_perform(self):
         self.now_playing = None
